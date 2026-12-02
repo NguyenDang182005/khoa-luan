@@ -176,16 +176,12 @@ export class TrainingService {
     const timeoutMs = aiCfg?.timeoutMs || N8N_QUIZ_TIMEOUT_MS;
 
     // Đáp án đúng lấy từ bản WF03 đã stash server-side khi sinh bài.
-    // Phải load TRƯỚC khi gọi grader và LUÔN ghi đè correctAnswer do client gửi (chống spoofing).
+    // Phải load TRƯỚC khi gọi grader. correctAnswer do client gửi bị BỎ HẲN (chống spoofing):
+    // câu không có đáp án server-side thì gửi grader không kèm đáp án, không fallback về client.
     const correctById = await this.loadServerQuizAnswers(employee, scenario);
-    const answersForGrade = answers.map((a) =>
-      a.type === 'mcq'
-        ? {
-            ...a,
-            correctAnswer: correctById.has(a.questionId)
-              ? correctById.get(a.questionId)
-              : a.correctAnswer,
-          }
+    const answersForGrade = answers.map(({ correctAnswer: _clientAnswer, ...a }) =>
+      a.type === 'mcq' && correctById.has(a.questionId)
+        ? { ...a, correctAnswer: correctById.get(a.questionId) }
         : a,
     );
 
@@ -313,7 +309,7 @@ export class TrainingService {
       if (ans.type === 'mcq') {
         const isCorrect = mcqIsCorrect(ans) === true;
         const correctAnswer =
-          correctById.get(ans.questionId) ?? item.correct_answer ?? ans.correctAnswer ?? null;
+          correctById.get(ans.questionId) ?? item.correct_answer ?? null;
         return {
           ...item,
           id: ans.questionId,
@@ -372,7 +368,7 @@ export class TrainingService {
             feedback: resultItem.feedback ?? '',
             score: resultItem.score ?? null,
             criteria: resultItem.criteria ?? null,
-            correct_answer: resultItem.correct_answer ?? ans.correctAnswer ?? null,
+            correct_answer: resultItem.correct_answer ?? null,
           },
         },
       });

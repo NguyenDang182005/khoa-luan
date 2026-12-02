@@ -118,6 +118,37 @@ describe('TrainingService.submitQuiz — chấm MCQ deterministic phía server',
     expect(session.quizScore).toBe(40);
   });
 
+  it('#7: câu không có đáp án server-side → correctAnswer của client không được gửi tới grader, không lộ ra kết quả', async () => {
+    const { service, prisma } = buildService(
+      { results: [], overall_feedback: '' }, // WF03 không chấm được câu nào
+      null, // không stash
+    );
+    const tampered = answers7.map((a) =>
+      a.type === 'mcq' ? { ...a, correctAnswer: a.answer } : a,
+    );
+
+    const result = await service.submitQuiz('user1', 'colleague_conflict', tampered);
+
+    const body = JSON.parse((global as any).fetch.mock.calls[0][1].body);
+    expect(body.answers.every((a: any) => a.correctAnswer === undefined)).toBe(true);
+    expect(result.correct_count).toBe(0);
+    expect(result.results.every((r: any) => r.type !== 'mcq' || r.correct_answer === null)).toBe(true);
+    const evals = prisma.trainingAttempt.create.mock.calls.map((c: any) => c[0].data.aiEvaluation);
+    expect(evals.every((e: any) => e.correct_answer === null)).toBe(true);
+  });
+
+  it('#7: WF03 lỗi + không stash → fallbackGrade không dùng correctAnswer của client', async () => {
+    const { service } = buildService(null, null);
+    (global as any).fetch = jest.fn().mockRejectedValue(new Error('down'));
+    const tampered = answers7.map((a) =>
+      a.type === 'mcq' ? { ...a, correctAnswer: a.answer } : a,
+    );
+
+    const result = await service.submitQuiz('user1', 'colleague_conflict', tampered);
+
+    expect(result.correct_count).toBe(0);
+  });
+
   it('không có bản stash → fallback theo results[] từng câu của WF03', async () => {
     const { service } = buildService(
       {
